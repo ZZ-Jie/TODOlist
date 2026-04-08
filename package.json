@@ -3,53 +3,37 @@
   "version": "1.0.0",
   "description": "一款简洁美观的待办事项管理桌面应用",
   "author": "Todo App",
-  "main": "main.cjs",
   "type": "module",
   "scripts": {
-    "start": "vite",
-    "dev": "vite",
+    "dev": "tauri dev",
+    "vite:dev": "vite",
     "build": "tsc -b && vite build",
-    "electron:build": "npm run build && electron-builder",
+    "tauri": "tauri",
+    "tauri:build": "npm run build && tauri build",
     "lint": "eslint .",
     "preview": "vite preview"
   },
   "dependencies": {
-    "electron-store": "^11.0.2",
+    "@tauri-apps/api": "^2.10.1",
+    "@tauri-apps/plugin-store": "^2.4.2",
+    "@tauri-apps/plugin-window-state": "^2.4.1",
     "react": "^19.2.4",
     "react-dom": "^19.2.4"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.4",
+    "@tauri-apps/cli": "^2.10.1",
     "@types/node": "^24.12.0",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.0",
-    "electron": "^41.0.1",
-    "electron-builder": "^26.8.1",
     "eslint": "^9.39.4",
     "eslint-plugin-react-hooks": "^7.0.1",
     "eslint-plugin-react-refresh": "^0.5.2",
     "globals": "^17.4.0",
+    "terser": "^5.46.1",
     "typescript": "~5.9.3",
     "typescript-eslint": "^8.56.1",
     "vite": "^8.0.0"
-  },
-  "build": {
-    "appId": "com.todo.desktop",
-    "productName": "Todo待办",
-    "copyright": "Copyright © 2026 ZZ-Jie",
-    "directories": {
-      "output": "release",
-      "buildResources": "public"
-    },
-    "win": {
-      "target": "portable",
-      "icon": "public/icon.ico"
-    },
-    "files": [
-      "dist/**/*",
-      "main.cjs",
-      "preload.cjs"
-    ]
   }
 }

@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import './App.css';
+import { LazyStore } from '@tauri-apps/plugin-store';
 
 type Priority = 'high' | 'medium' | 'low';
 type Tag = '工作' | '生活' | '学习' | '其他';
@@ -37,6 +38,8 @@ const gradientThemes = [
   { name: '森林', gradient: 'linear-gradient(135deg, #d1fae5 0%, #a7f3d0 20%, #6ee7b7 40%, #34d399 60%, #10b981 80%, #059669 100%)' },
 ];
 
+const prefsStore = new LazyStore('user_prefs.json');
+
 function App() {
   const [todos, setTodos] = useState<Todo[]>([]);
   const [inputValue, setInputValue] = useState('');
@@ -58,11 +61,18 @@ function App() {
   const filterTabsRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const sortDropdownRef = useRef<HTMLDivElement>(null); // 新增：排序下拉菜单的引用
+  const importExportDropdownRef = useRef<HTMLDivElement>(null); // 新增：导入导出下拉菜单的引用
 
   // 自动切换背景主题 - 30分钟
   useEffect(() => {
     const interval = setInterval(() => {
-      setCurrentTheme((prev) => (prev + 1) % gradientThemes.length);
+      setCurrentTheme((prev) => {
+        const newTheme = (prev + 1) % gradientThemes.length;
+        prefsStore.set('theme', newTheme); // 保存主题设置
+        prefsStore.save();
+        return newTheme;
+      });
     }, 30 * 60 * 1000); // 30分钟
     return () => clearInterval(interval);
   }, []);
@@ -79,13 +89,19 @@ function App() {
   }, []);
 
   const switchTheme = () => {
-    setCurrentTheme((prev) => (prev + 1) % gradientThemes.length);
+    setCurrentTheme((prev) => {
+      const newTheme = (prev + 1) % gradientThemes.length;
+      prefsStore.set('theme', newTheme); // 保存主题设置
+      prefsStore.save();
+      return newTheme;
+    });
   };
 
   useEffect(() => {
-    // 加载待办事项
-    const loadTodos = async () => {
+    // 加载待办事项、排序方式和主题设置
+    const loadInitialData = async () => {
       try {
+        // 加载待办事项
         const storedTodos = await window.electronAPI.getTodos();
         if (storedTodos) {
           const parsedTodos = storedTodos.map((todo: StoredTodo) => ({ 
@@ -97,15 +113,28 @@ function App() {
           }));
           setTodos(parsedTodos);
         }
+
+        // 加载排序方式
+        const savedSort = await prefsStore.get<SortType>('sort');
+        if (savedSort) {
+          setSort(savedSort);
+        }
+
+        // 加载主题设置
+        const savedTheme = await prefsStore.get<number>('theme');
+        if (savedTheme !== undefined) {
+          setCurrentTheme(savedTheme);
+        }
+
       } catch (error) {
-        console.error('加载待办事项失败:', error);
+        console.error('加载数据失败:', error);
         setErrorMessage('加载数据失败，请重启应用');
       } finally {
         setIsLoading(false);
       }
     };
 
-    loadTodos();
+    loadInitialData();
 
     // 获取初始置顶状态
     window.electronAPI.getAlwaysOnTop().then(setIsAlwaysOnTop).catch(console.error);
@@ -170,16 +199,25 @@ function App() {
     setActiveMenuId(null);
   }, []);
 
-  // 点击外部关闭菜单
+  // 点击外部关闭菜单、排序下拉菜单和导入导出下拉菜单
   useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+    const handleClickOutside = (event: MouseEvent) => {
+      // 关闭任务操作菜单
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
         setActiveMenuId(null);
+      }
+      // 关闭排序下拉菜单
+      if (sortDropdownRef.current && !sortDropdownRef.current.contains(event.target as Node)) {
+        setIsSortOpen(false);
+      }
+      // 关闭导入导出下拉菜单
+      if (importExportDropdownRef.current && !importExportDropdownRef.current.contains(event.target as Node)) {
+        setShowImportExport(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
+  }, [activeMenuId, isSortOpen, showImportExport]); // 依赖项包含所有控制弹窗可见性的状态
 
   const handleClearCompleted = useCallback(() => {
     setTodos(prev => prev.filter(todo => !todo.completed));
@@ -369,7 +407,7 @@ function App() {
       ref={containerRef} 
       onMouseMove={handleMouseMove}
     >
-      <div className="title-bar-drag-region" />
+      <div className="title-bar-drag-region" data-tauri-drag-region />
       <div className="window-controls">
         <button className="window-control-button minimize" onClick={() => window.electronAPI.minimizeWindow()} title="最小化">—</button>
         <button 
@@ -449,7 +487,7 @@ function App() {
               已完成 ({completedTodos})
             </button>
           </div>
-          <div className={`sort-dropdown ${isSortOpen ? 'open' : ''}`}>
+          <div className={`sort-dropdown ${isSortOpen ? 'open' : ''}`} ref={sortDropdownRef}>
             <button 
               className="sort-trigger"
               onClick={() => setIsSortOpen(!isSortOpen)}
@@ -463,31 +501,31 @@ function App() {
             <div className="sort-menu">
               <button 
                 className={`sort-option ${sort === 'newest' ? 'active' : ''}`}
-                onClick={() => { setSort('newest'); setIsSortOpen(false); }}
+                onClick={() => { setSort('newest'); prefsStore.set('sort', 'newest'); prefsStore.save(); setIsSortOpen(false); }}
               >
                 最新创建
               </button>
               <button 
                 className={`sort-option ${sort === 'oldest' ? 'active' : ''}`}
-                onClick={() => { setSort('oldest'); setIsSortOpen(false); }}
+                onClick={() => { setSort('oldest'); prefsStore.set('sort', 'oldest'); prefsStore.save(); setIsSortOpen(false); }}
               >
                 最早创建
               </button>
               <button 
                 className={`sort-option ${sort === 'name' ? 'active' : ''}`}
-                onClick={() => { setSort('name'); setIsSortOpen(false); }}
+                onClick={() => { setSort('name'); prefsStore.set('sort', 'name'); prefsStore.save(); setIsSortOpen(false); }}
               >
                 按名称
               </button>
               <button 
                 className={`sort-option ${sort === 'priority' ? 'active' : ''}`}
-                onClick={() => { setSort('priority'); setIsSortOpen(false); }}
+                onClick={() => { setSort('priority'); prefsStore.set('sort', 'priority'); prefsStore.save(); setIsSortOpen(false); }}
               >
                 按优先级
               </button>
             </div>
           </div>
-          <div className={`sort-dropdown ${showImportExport ? 'open' : ''}`}>
+          <div className={`sort-dropdown ${showImportExport ? 'open' : ''}`} ref={importExportDropdownRef}>
             <button 
               className="sort-trigger"
               onClick={() => setShowImportExport(!showImportExport)}
